@@ -161,6 +161,21 @@
   .deltarow { display:flex; justify-content:space-between; font-size: 14.5px; padding: 2.5px 0; }
   .rankrow { display:flex; justify-content:space-between; font-size: 17px; padding: 7px 2px; border-bottom: 1px solid #e4ddc8; }
   .rankrow b { font-variant-numeric: tabular-nums; }
+  /* ---------- 学習サポート ---------- */
+  .tile .tlabel {
+    position:absolute; left:0; right:0; bottom:0; font-size:23%; font-weight:700; text-align:center;
+    color:#22301f; background:rgba(255,253,245,.85); line-height:1.3; pointer-events:none;
+  }
+  .hand .tile.reco { box-shadow: 0 0 0 2.5px #ffd94d, 0 0 16px 5px rgba(255,217,77,.9), 0 3px 4px rgba(0,0,0,.35); }
+  .tile .reco-tag {
+    position:absolute; top:1px; left:50%; transform:translateX(-50%); background:#ffd94d; color:#5a4300;
+    font-size:10px; font-weight:800; padding:0 5px; border-radius:7px; white-space:nowrap; z-index:3;
+    box-shadow: 0 1px 2px rgba(0,0,0,.3); line-height:1.5;
+  }
+  .learninfo { text-align:center; font-size: 13.5px; font-weight:700; color:#ffeeb0; min-height: 19px; margin-top: 3px; }
+  .chart-sec { font-weight:800; margin: 14px 0 2px; color:#8a5a00; font-size: 15.5px; }
+  .chart-tiles { display:flex; gap:3px; flex-wrap:wrap; margin: 5px 0 4px; }
+  .chart-note { font-size: 13px; color:#55604f; line-height: 1.65; }
 </style>
 </head>
 <body>
@@ -188,9 +203,18 @@
       <button data-v="1" class="sel">あり</button>
       <button data-v="0">なし</button>
     </div>
+    <div class="seglabel">学習サポート（初心者向け。対局するほど自動で減ります）</div>
+    <div class="seg" id="seg-support">
+      <button data-v="auto" class="sel">自動</button>
+      <button data-v="3">手厚い</button>
+      <button data-v="1">少し</button>
+      <button data-v="0">なし</button>
+    </div>
+    <div class="note" id="support-status" style="margin-top:7px;"></div>
   </div>
 
   <button class="bigbtn" id="btn-solo">一人で打つ（CPU×3）</button>
+  <button class="bigbtn sub" id="btn-chart">牌と役の早見表（初心者向け）</button>
 
   <div class="panel">
     <h2>スマホ同士で打つ（最大4人）</h2>
@@ -257,6 +281,7 @@
   <div class="handwrap">
     <div class="hand" id="hand"></div>
     <div class="tsumogiri-hint" id="hand-hint"></div>
+    <div class="learninfo" id="learn-info"></div>
   </div>
 </div>
 
@@ -276,8 +301,18 @@
 <div class="modal" id="modal-final">
   <div class="card">
     <h2>対局結果</h2>
+    <div id="f-note" style="text-align:center; font-weight:700; color:#8a5a00; margin:4px 0; font-size:14.5px;"></div>
     <div id="f-ranks"></div>
     <button class="bigbtn" id="btn-again">タイトルへもどる</button>
+  </div>
+</div>
+
+<!-- ======================= CHART MODAL ======================= -->
+<div class="modal" id="modal-chart">
+  <div class="card">
+    <h2>牌と役の早見表</h2>
+    <div id="chart-body"></div>
+    <button class="bigbtn" id="btn-chart-close">とじる</button>
   </div>
 </div>
 
@@ -368,13 +403,21 @@ function faceHTML(t){
   const cls = t.k===32 ? "hon grn" : (t.k===33 ? "hon red" : "hon");
   return '<div class="face"><div class="' + cls + '" style="font-size:78%">' + HONOR_NAME[t.k] + '</div></div>';
 }
-function tileEl(t, w, extraCls){
+function tileEl(t, w, extraCls, label){
   const d = document.createElement("div");
   d.className = "tile" + (t && t.r ? " red" : "") + (extraCls ? " " + extraCls : "");
   d.style.width = w + "px";
   d.style.height = Math.round(w*1.36) + "px";
   d.style.fontSize = w + "px";
-  if(t) d.innerHTML = faceHTML(t);
+  if(t){
+    d.innerHTML = faceHTML(t);
+    if(label){
+      const lb = document.createElement("div");
+      lb.className = "tlabel";
+      lb.textContent = tileName(t.k);
+      d.appendChild(lb);
+    }
+  }
   else d.classList.add("back");
   return d;
 }
@@ -1603,8 +1646,8 @@ const UI = {
   mode: "title", mySeat: 0, view: null,
   names: ["あなた", "CPU", "CPU", "CPU"],
   seatTypes: ["human", "cpu", "cpu", "cpu"],
-  settings: {cpuLevel: 1, matchLen: 1, aka: true},
-  turnCtx: null, claimCtx: null, selIdx: -1, autoTimer: null, claimTimer: null
+  settings: {cpuLevel: 1, matchLen: 1, aka: true, support: "auto"},
+  turnCtx: null, claimCtx: null, selIdx: -1, autoTimer: null, claimTimer: null, recoIdx: -1
 };
 function showScreen(id){
   for(const s of document.querySelectorAll(".screen")) s.classList.remove("on");
@@ -1613,6 +1656,170 @@ function showScreen(id){
 function setMsg(t){ $("msg").textContent = t || ""; }
 function seatName(seat){ return UI.names[seat] || ("プレイヤー" + (seat + 1)); }
 function myHand(){ return UI.view ? UI.view.hands[UI.mySeat] : []; }
+
+/* ============================================================
+   学習サポート（初心者がだんだん牌を覚える仕組み）
+   段階: 3=入門 / 2=初級 / 1=中級 / 0=サポートなし
+   自動モードでは対局数に応じて段階が下がる
+   ============================================================ */
+const PROG_KEY = "mahjong-real-progress-v1";
+const STAGE_NAMES = ["サポートなし", "中級", "初級", "入門"];
+let PROG = {matches: 0, kyoku: 0, wins: 0};
+function loadProgress(){
+  try{
+    const s = localStorage.getItem(PROG_KEY);
+    if(s){
+      const p = JSON.parse(s);
+      if(p){
+        PROG.matches = p.matches | 0;
+        PROG.kyoku = p.kyoku | 0;
+        PROG.wins = p.wins | 0;
+      }
+    }
+  }catch(e){}
+}
+function saveProgress(){
+  try{ localStorage.setItem(PROG_KEY, JSON.stringify(PROG)); }catch(e){}
+}
+function stageFromMatches(m){
+  return m >= 10 ? 0 : m >= 5 ? 1 : m >= 2 ? 2 : 3;
+}
+function supportLevel(){
+  const s = UI.settings.support;
+  if(s !== "auto") return s;
+  return stageFromMatches(PROG.matches);
+}
+function renderSupportStatus(){
+  const el = $("support-status");
+  if(!el) return;
+  const lv = supportLevel();
+  let t;
+  if(UI.settings.support === "auto"){
+    if(lv === 0) t = "現在のサポート：なし（自動） ― もう一人で覚えられています";
+    else {
+      t = "現在のサポート：段階" + lv + "「" + STAGE_NAMES[lv] + "」（自動）";
+      if(lv === 3) t += " ― あと" + (2 - PROG.matches) + "対局で「初級」に下がります";
+      else if(lv === 2) t += " ― あと" + (5 - PROG.matches) + "対局で「中級」に下がります";
+      else if(lv === 1) t += " ― あと" + (10 - PROG.matches) + "対局でサポートなしになります";
+    }
+  } else {
+    t = lv === 0 ? "現在のサポート：なし（固定）" : "現在のサポート：段階" + lv + "「" + STAGE_NAMES[lv] + "」（固定）";
+  }
+  t += "／これまで " + PROG.matches + "対局・" + PROG.kyoku + "局・あがり " + PROG.wins + "回";
+  el.textContent = t;
+}
+/* UI.view から cpuBestDiscard 用の疑似Gを組み立てる（通信対戦のクライアントでも動く） */
+function pseudoG(){
+  const v = UI.view;
+  if(!v || !Array.isArray(v.hands[UI.mySeat])) return null;
+  return {
+    cpuLevel: 1, dealer: v.dealer, roundWind: v.roundWind, kyoku: v.kyoku,
+    scores: v.scores.slice(), riichi: v.riichi.slice(),
+    hands: v.hands.map(h => Array.isArray(h) ? h.slice() : []),
+    melds: v.melds, discards: v.discards, doraTiles: v.doraTiles,
+    wall: {length: v.wallLeft}, pot: v.pot, honba: v.honba, turn: v.turn
+  };
+}
+/* おすすめ捨て牌のインデックス（段階3・自分の番のみ） */
+function computeRecoIdx(prompt){
+  if(!prompt || prompt.mustTsumogiri) return -1;
+  if(supportLevel() < 3) return -1;
+  try{
+    const pg = pseudoG();
+    if(!pg) return -1;
+    const d = cpuBestDiscard(pg, UI.mySeat, {noRiichi: true});
+    return d && d.idx >= 0 ? d.idx : -1;
+  }catch(e){ return -1; }
+}
+/* 手牌の状態表示（テンパイ・シャンテン数） */
+function renderLearnInfo(){
+  const el = $("learn-info");
+  if(!el) return;
+  const lv = supportLevel();
+  const hand = myHand();
+  if(lv === 0 || !UI.view || !Array.isArray(hand) || hand.length === 0){ el.textContent = ""; return; }
+  const meldCount = (UI.view.melds[UI.mySeat] || []).length;
+  const counts = countsOf(hand);
+  const sh = shantenHand(counts, meldCount);
+  let t = "";
+  if(sh === -1){
+    t = "あがりの形です！";
+  } else if(sh === 0 && hand.length % 3 === 1){
+    const w = waitsHand(counts, meldCount);
+    if(w.length > 0) t = "テンパイ！ 待ち：" + w.map(k => tileName(k)).join("・");
+  } else if(lv >= 2){
+    if(sh === 0) t = "1枚切ればテンパイです（シャンテン数：0）";
+    else if(sh > 0) t = "あと" + sh + "枚でテンパイ（シャンテン数：" + sh + "）";
+  }
+  el.textContent = t;
+}
+/* ---------- 牌と役の早見表 ---------- */
+function chartTiles(el, kinds){
+  const row = document.createElement("div");
+  row.className = "chart-tiles";
+  for(const k of kinds) row.appendChild(tileEl(mkTile(k, false), 32, "", true));
+  el.appendChild(row);
+}
+function chartSec(el, title, note, kinds){
+  const h = document.createElement("div");
+  h.className = "chart-sec";
+  h.textContent = title;
+  el.appendChild(h);
+  if(kinds) chartTiles(el, kinds);
+  if(note){
+    const n = document.createElement("div");
+    n.className = "chart-note";
+    n.textContent = note;
+    el.appendChild(n);
+  }
+}
+function buildChart(body){
+  chartSec(body, "萬子（マンズ）", "数字の漢字と「萬」の字で読みます。1と9は「端牌（ちゃんぱい）」で、真ん中の牌より役を作りにくい牌です。", [0, 4, 8]);
+  chartSec(body, "筒子（ピンズ）", "丸い模様の数で読みます。", [9, 11, 13, 16]);
+  chartSec(body, "索子（ソーズ）", "竹の模様の数で読みます。", [18, 20, 22, 25]);
+  chartSec(body, "字牌（ツーパイ）", "東・南・西・北は「風牌」、白・發・中は「三元牌」。三元牌は3枚そろえるだけで役牌になります。風牌は、自分の風か場の風のときに役牌になります。", [27, 28, 29, 30, 31, 32, 33]);
+  const h = document.createElement("div");
+  h.className = "chart-sec";
+  h.textContent = "主な役";
+  body.appendChild(h);
+  const yaku = [
+    ["リーチ", "1翻（鳴かずにテンパイして宣言）"],
+    ["門前清自摸和（ツモ）", "1翻"],
+    ["平和", "1翻（順子だけ＋両面待ち）"],
+    ["断ヤオ九（タンヤオ）", "1翻（2〜8の牌だけ）"],
+    ["一盃口", "1翻"],
+    ["役牌", "1翻（三元牌・場風・自風を3枚）"],
+    ["七対子", "2翻（対子を7組）"],
+    ["三色同順", "2翻（鳴くと1翻）"],
+    ["一気通貫", "2翻（鳴くと1翻）"],
+    ["混全帯ヤオ九", "2翻（鳴くと1翻）"],
+    ["対々和", "2翻（刻子だけ）"],
+    ["三暗刻", "2翻"],
+    ["二盃口", "3翻"],
+    ["混一色", "3翻（鳴くと2翻）"],
+    ["純全帯ヤオ九", "3翻（鳴くと2翻）"],
+    ["清一色", "6翻（鳴くと5翻）"],
+    ["役満", "国士無双・四暗刻・大三元・字一色 など"]
+  ];
+  let rows = "";
+  for(const y of yaku) rows += "<tr><td>" + y[0] + "</td><td>" + y[1] + "</td></tr>";
+  const tbl = document.createElement("table");
+  tbl.className = "yakulist";
+  tbl.innerHTML = rows;
+  body.appendChild(tbl);
+  const n = document.createElement("div");
+  n.className = "chart-note";
+  n.textContent = "基本の形は「同じ牌3枚（刻子）か、数字の並び3枚（順子）を4組」と「同じ牌2枚（雀頭）1組」です。あがるには役が最低1つ必要で、ドラは役ではないので、ドラだけではあがれません。";
+  body.appendChild(n);
+}
+function openChart(){
+  const body = $("chart-body");
+  if(!body.dataset.built){
+    body.dataset.built = "1";
+    buildChart(body);
+  }
+  $("modal-chart").classList.add("on");
+}
 
 /* ---------- 描画 ---------- */
 function tileSizes(){
@@ -1627,11 +1834,13 @@ function renderAll(){
   const v = UI.view;
   if(!v) return;
   const sz = tileSizes();
+  const lv = supportLevel();
+  const labelAll = lv >= 3, labelDora = lv >= 2;
   $("c-kyoku").textContent = WINDS[v.roundWind] + (v.kyoku + 1) + "局";
   $("c-honba").textContent = v.honba + "本場" + (v.pot > 0 ? " ・ 供託" + v.pot : "");
   $("c-wall").textContent = "残り " + v.wallLeft;
   const dr = $("c-dora"); dr.innerHTML = "";
-  for(const t of v.doraTiles) dr.appendChild(tileEl(t, sz.dora));
+  for(const t of v.doraTiles) dr.appendChild(tileEl(t, sz.dora, "", labelDora));
   for(let pos = 0; pos < 4; pos++){
     const seat = (UI.mySeat + pos) % 4;
     const el = $("seat-" + pos);
@@ -1647,7 +1856,7 @@ function renderAll(){
       if(rec.taken) cls.push("called");
       if(rec.riichi) cls.push("riichid");
       if(v.lastDiscard && v.lastDiscard.seat === seat && v.lastDiscard.idx === i) cls.push("last");
-      pond.appendChild(tileEl(rec.tile, sz.pond, cls.join(" ")));
+      pond.appendChild(tileEl(rec.tile, sz.pond, cls.join(" "), labelAll));
     });
     el.appendChild(pond);
     // 副露
@@ -1657,7 +1866,7 @@ function renderAll(){
       const tiles = m.tiles;
       tiles.forEach((t, i) => {
         if(m.type === "kan" && !m.open && (i === 1 || i === 2)) md.appendChild(tileEl(null, sz.pond));
-        else md.appendChild(tileEl(t, sz.pond));
+        else md.appendChild(tileEl(t, sz.pond, "", labelAll));
       });
       melds.appendChild(md);
     }
@@ -1677,10 +1886,18 @@ function renderHand(){
   const sz = tileSizes();
   const el = $("hand");
   el.innerHTML = "";
+  const labelHand = supportLevel() >= 2;
   const hasDrawn = hand.length % 3 === 2;
   hand.forEach((t, i) => {
-    const te = tileEl(t, sz.hand);
+    const te = tileEl(t, sz.hand, "", labelHand);
     if(hasDrawn && i === hand.length - 1) te.classList.add("drawn");
+    if(i === UI.recoIdx && UI.turnCtx){
+      te.classList.add("reco");
+      const tag = document.createElement("div");
+      tag.className = "reco-tag";
+      tag.textContent = "おすすめ";
+      te.appendChild(tag);
+    }
     if(UI.turnCtx && !UI.turnCtx.prompt.mustTsumogiri){
       if(i === UI.selIdx) te.classList.add("sel");
     } else if(UI.turnCtx && UI.turnCtx.prompt.mustTsumogiri){
@@ -1691,6 +1908,7 @@ function renderHand(){
     el.appendChild(te);
   });
   $("hand-hint").textContent = UI.turnCtx && !UI.turnCtx.prompt.mustTsumogiri ? "牌をタップで選ぶ、もう一度タップで切る" : "";
+  renderLearnInfo();
 }
 function onHandTileTap(i){
   const ctx = UI.turnCtx;
@@ -1720,7 +1938,7 @@ function respondTurn(action){
   ctx.respond(action);
 }
 function cleanupTurn(){
-  UI.turnCtx = null; UI.selIdx = -1;
+  UI.turnCtx = null; UI.selIdx = -1; UI.recoIdx = -1;
   if(UI.autoTimer){ clearTimeout(UI.autoTimer); UI.autoTimer = null; }
   clearActions();
   $("hand-hint").textContent = "";
@@ -1739,6 +1957,7 @@ function refreshRiichiBtn(){
 function presentTurn(prompt, respond){
   UI.turnCtx = {prompt: prompt, respond: respond};
   UI.selIdx = -1;
+  UI.recoIdx = computeRecoIdx(prompt);
   clearActions();
   renderHand();
   if(prompt.mustTsumogiri){
@@ -1795,16 +2014,16 @@ function handRowHTML(tiles, melds, winTile){
   const wrap = document.createElement("div");
   wrap.className = "handrow";
   const sorted = tiles.slice().sort((a, b) => a.k - b.k);
-  for(const t of sorted) wrap.appendChild(tileEl(t, 30));
+  for(const t of sorted) wrap.appendChild(tileEl(t, 30, "", true));
   if(melds) for(const m of melds){
     const md = document.createElement("div");
     md.style.display = "flex"; md.style.gap = "1px"; md.style.marginLeft = "7px";
     md.style.background = "#eee6cf"; md.style.padding = "2px"; md.style.borderRadius = "5px";
-    for(const t of m.tiles) md.appendChild(tileEl(t, 30));
+    for(const t of m.tiles) md.appendChild(tileEl(t, 30, "", true));
     wrap.appendChild(md);
   }
   if(winTile){
-    const wt = tileEl(winTile, 30, "last");
+    const wt = tileEl(winTile, 30, "last", true);
     wt.style.marginLeft = "7px";
     wrap.appendChild(wt);
   }
@@ -1819,6 +2038,9 @@ function deltaRows(deltas){
   return html;
 }
 function showResult(result, isHostSide, onNext){
+  PROG.kyoku++;
+  if(result.type !== "ryuukyoku" && result.winner === UI.mySeat) PROG.wins++;
+  saveProgress();
   const card = $("modal-result");
   const title = $("r-title"), handEl = $("r-hand"), yakuEl = $("r-yaku"), scoreEl = $("r-score"), deltasEl = $("r-deltas");
   handEl.innerHTML = ""; yakuEl.innerHTML = "";
@@ -1868,6 +2090,13 @@ function showResult(result, isHostSide, onNext){
   sndWin();
 }
 function showFinal(standings){
+  const beforeLv = supportLevel();
+  PROG.matches++;
+  saveProgress();
+  const afterLv = supportLevel();
+  $("f-note").textContent = afterLv < beforeLv
+    ? "サポートが一段下がりました（" + STAGE_NAMES[beforeLv] + "→" + STAGE_NAMES[afterLv] + "）。だんだん牌を覚えてきましたね。"
+    : "";
   const rows = standings.order.map((s, i) =>
     '<div class="rankrow"><span>' + (i + 1) + '位 ' + seatName(s) + '</span><b>' + standings.scores[s].toLocaleString() + '点</b></div>').join("");
   $("f-ranks").innerHTML = rows;
@@ -2143,6 +2372,9 @@ function segWire(id, fn){
 segWire("seg-cpu", v => { UI.settings.cpuLevel = Number(v); $("sel-cpu-live").value = v; });
 segWire("seg-len", v => { UI.settings.matchLen = Number(v); });
 segWire("seg-aka", v => { UI.settings.aka = v === "1"; });
+segWire("seg-support", v => { UI.settings.support = v === "auto" ? "auto" : Number(v); renderSupportStatus(); });
+loadProgress();
+renderSupportStatus();
 
 function startSolo(){
   UI.mode = "solo";
@@ -2192,6 +2424,8 @@ $("btn-start").addEventListener("click", () => {
   newMatch({cpuLevel: UI.settings.cpuLevel, matchLen: UI.settings.matchLen, aka: UI.settings.aka}, HostDriver);
 });
 $("btn-lobby-back").addEventListener("click", () => location.reload());
+$("btn-chart").addEventListener("click", openChart);
+$("btn-chart-close").addEventListener("click", () => $("modal-chart").classList.remove("on"));
 $("btn-quit").addEventListener("click", () => { if(confirm("対局をやめてタイトルへもどりますか？")) location.reload(); });
 $("btn-again").addEventListener("click", () => location.reload());
 $("btn-sound").addEventListener("click", () => {
