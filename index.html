@@ -1830,7 +1830,7 @@ function renderLearnInfo(){
     else if(sh > 0) t = "あがりまで あと" + sh + "まい";
   }
   if(UI.turnCtx && UI.recoIdx >= 0 && hand[UI.recoIdx]){
-    t += (t ? "　" : "") + "おすすめは " + tileName(hand[UI.recoIdx]) + "（光っている ぱい）";
+    t += (t ? "　" : "") + "おすすめは " + tileName(hand[UI.recoIdx].k) + "（光っている ぱい）";
   }
   el.textContent = t;
 }
