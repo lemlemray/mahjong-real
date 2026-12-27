@@ -1826,13 +1826,13 @@ function renderLearnInfo(){
   const sh = shantenHand(counts, meldCount);
   let t = "";
   if(sh === -1){
-    t = "あがりの形です！";
+    t = "あがれる形に なった！";
   } else if(sh === 0 && hand.length % 3 === 1){
     const w = waitsHand(counts, meldCount);
-    if(w.length > 0) t = "テンパイ！ 待ち：" + w.map(k => tileName(k)).join("・");
+    if(w.length > 0) t = "あと1まい！ " + w.map(k => tileName(k)).join("・") + "が くれば あがり";
   } else if(lv >= 2){
-    if(sh === 0) t = "1枚切ればテンパイです（シャンテン数：0）";
-    else if(sh > 0) t = "あと" + sh + "枚でテンパイ（シャンテン数：" + sh + "）";
+    if(sh === 0) t = "1まい すてれば、あと1まいで あがれる形に なる";
+    else if(sh > 0) t = "あがりまで あと" + sh + "まい";
   }
   el.textContent = t;
 }
@@ -1882,7 +1882,8 @@ function catSpeak(text){
     speechSynthesis.speak(u);
   }catch(e){}
 }
-function catSay(text){
+/* 吹き出しだけを更新する（声は出さない） */
+function catBubble(text){
   if(!CAT.on || !text) return;
   const b = $("cat-bubble");
   if(b){
@@ -1891,6 +1892,10 @@ function catSay(text){
     void b.offsetWidth;
     b.classList.add("pop");
   }
+}
+function catSay(text){
+  if(!CAT.on || !text) return;
+  catBubble(text);
   catSpeak(text);
 }
 /* 自分の手牌がテンパイなら待ち牌の配列、そうでなければ null */
@@ -1914,22 +1919,22 @@ function catSafeKinds(v, oppSeat){
 }
 function catRiichiWarnText(v, oppSeat){
   const safe = catSafeKinds(v, oppSeat);
-  let t = seatName(oppSeat) + "がリーチニャ！";
-  if(safe.length) t += " 手牌の" + safe.slice(0, 2).map(k => tileName(k)).join("と") + "は現物で安全ニャ";
-  else t += " 現物が見当たらないニャ。危ない牌に気をつけるニャ";
+  let t = seatName(oppSeat) + "さんが 『あと1まい』と みんなに 言ったニャ（リーチ）！";
+  if(safe.length) t += " 手牌の" + safe.slice(0, 2).map(k => tileName(k)).join("と") + "は、あいてが すてたのと おなじ ぱいだから 安全ニャ";
+  else t += " 安全な ぱいが 見当たらないニャ。あぶない ぱいに 気をつけるニャ";
   return t;
 }
 function catKyokuText(v){
   const tips = [
-    "まずは字牌と、離れた端の牌から整理するニャ",
-    "ドラの近くの牌は大事にするニャ",
-    "2つ並んだ形（ターツ）を増やすと手が進むニャ",
-    "相手の河もよく見ておくニャ",
-    "あせらず一枚ずつ確かめるニャ"
+    "まずは もじの ぱいと、はじっこの数字の ぱいから すてて、形を ととのえるニャ",
+    "ボーナスの ぱい（ドラ）の 近くの ぱいは 大事にするニャ",
+    "となり同士の ぱいを 増やすと、そろいやすく なるニャ",
+    "みんなが すてた ぱいも よく 見ておくニャ",
+    "あせらず 1まいずつ たしかめるニャ"
   ];
   const n = Math.abs(v.roundWind * 4 + v.kyoku + (v.honba || 0)) % tips.length;
-  let t = WINDS[v.roundWind] + (v.kyoku + 1) + "局ニャ。" + tips[n];
-  if(v.dealer === UI.mySeat) t += " あなたが親ニャ、あがって連荘するニャ！";
+  let t = WINDS[v.roundWind] + "の " + (v.kyoku + 1) + "回目ニャ。" + tips[n];
+  if(v.dealer === UI.mySeat) t += " あなたが 親ニャ。あがると、もう1回 親が できるニャ！";
   return t;
 }
 /* 状態の変化を見て、優先度の一番高い一言だけを言う */
@@ -1952,7 +1957,7 @@ function catWatch(){
     if(now && !catSt.riichi[s]){
       if(s === UI.mySeat){
         const w = catMyWaits(v);
-        set(4, "リーチニャ！" + (w && w.length ? " 待ちは" + w.map(k => tileName(k)).join("と") + "ニャ" : " あとは待つだけニャ"));
+        set(4, "『あと1まい』と みんなに 言ったニャ（リーチ）！" + (w && w.length ? " " + w.map(k => tileName(k)).join("と") + "が くれば あがりニャ" : " あとは 待つだけニャ"));
       } else {
         set(5, catRiichiWarnText(v, s));
       }
@@ -1962,7 +1967,7 @@ function catWatch(){
   const w = catMyWaits(v);
   const tp = !!w;
   if(tp && !catSt.tenpai && !v.riichi[UI.mySeat])
-    set(3, "テンパイだニャ！ 待ちは" + w.map(k => tileName(k)).join("と") + "ニャ");
+    set(3, "やったニャ！ あと1まいで あがれる形（テンパイ）に なったニャ。" + w.map(k => tileName(k)).join("と") + "が くれば あがりニャ");
   catSt.tenpai = tp;
   if(msg) catSay(msg);
 }
@@ -1971,30 +1976,27 @@ function catResultSay(result){
   if(!CAT.on || !result) return;
   if(result.type === "ryuukyoku"){
     catSay(result.tenpai && result.tenpai[UI.mySeat]
-      ? "流局ニャ。テンパイでよく守ったニャ、次もこの調子ニャ"
-      : "流局ニャ。ノーテンだったけど、次は手を作っていくニャ");
+      ? "引き分けニャ。あと1まいの形で 終わったから、よく まもれたニャ。次も この調子ニャ"
+      : "引き分けニャ。あがれなかったけど、次は 形を 作っていくニャ");
     return;
   }
   if(result.winner === UI.mySeat){
-    if(result.ev && result.ev.yakuman > 0){ catSay("役満ニャ！！ すごすぎるニャ、おめでとうニャ！"); return; }
+    if(result.ev && result.ev.yakuman > 0){ catSay("役満（いちばん すごい あがり）ニャ！！ すごすぎるニャ、おめでとうニャ！"); return; }
     const ys = result.ev && result.ev.yaku ? result.ev.yaku.map(y => y.name) : [];
-    catSay((ys.length ? ys.slice(0, 3).join("・") + "で" : "") + "あがりニャ！ やったニャ、すごいニャ！");
+    catSay((ys.length ? "『" + ys.slice(0, 3).join("・") + "』で " : "") + "あがりニャ！ やったニャ、すごいニャ！");
   } else {
-    catSay("あがられちゃったニャ。でも次があるニャ、切り替えるニャ");
+    catSay("あがられちゃったニャ。でも 次が あるニャ、切り替えるニャ");
   }
 }
 /* 猫タップ時の助言 */
 function catAdviceText(){
   const v = UI.view;
   if(!v || !Array.isArray(v.hands[UI.mySeat]) || v.hands[UI.mySeat].length === 0)
-    return "まだ対局が始まっていないニャ。始まったら助言するニャ";
+    return "まだ 始まっていないニャ。始まったら 助けるニャ";
   const w = catMyWaits(v);
-  if(w && w.length) return "テンパイ中ニャ。待ちは" + w.map(k => tileName(k)).join("と") + "ニャ。そのまま待つニャ";
+  if(w && w.length) return "あと1まいで あがれる形（テンパイ）ニャ。" + w.map(k => tileName(k)).join("と") + "が くれば あがりニャ。そのまま 待つニャ";
   for(let s = 0; s < 4; s++){
-    if(s !== UI.mySeat && v.riichi[s]){
-      const safe = catSafeKinds(v, s);
-      if(safe.length) return seatName(s) + "がリーチ中ニャ。手牌の" + safe.slice(0, 2).map(k => tileName(k)).join("と") + "は現物で安全ニャ";
-    }
+    if(s !== UI.mySeat && v.riichi[s]) return catRiichiWarnText(v, s);
   }
   const hand = v.hands[UI.mySeat];
   if(hand.length % 3 === 2){
@@ -2003,20 +2005,237 @@ function catAdviceText(){
       if(pg){
         const d = cpuBestDiscard(pg, UI.mySeat, {});
         if(d && d.idx >= 0 && hand[d.idx]){
-          let t = tileName(hand[d.idx].k) + "を切るといいニャ";
-          if(d.riichi) t += "。リーチもできるニャ！";
+          let t = tileName(hand[d.idx].k) + "を すてるといいニャ";
+          if(d.riichi) t += "。『あと1まい』と みんなに 言うことも できるニャ（リーチ）！";
           return t;
         }
       }
     }catch(e){}
   }
   const sh = shantenHand(countsOf(hand), (v.melds[UI.mySeat] || []).length);
-  if(sh > 0) return "いまは" + sh + "シャンテンニャ。字牌と離れた端牌から整理するニャ";
-  return "いい形ニャ。そのまま進めるニャ";
+  if(sh > 0) return "あがりまで あと" + sh + "まいニャ。もじの ぱいと、はじっこの ぱいから すてるニャ";
+  return "いい形ニャ。そのまま 進めるニャ";
 }
 function onCatTap(){
   if(!CAT.on) return;
-  catSay(catAdviceText());
+  let t = null;
+  try{ t = catSituationAdvice(); }catch(e){}
+  catSay(t || catAdviceText());
+}
+/* ============================================================
+   局面アドバイス：いまの場面を分析して、その場に合った提案を1つ返す。
+   言葉は、麻雀を知らない小学生にも分かる平たい言い方にし、
+   用語は後ろに（　）で添える（少しずつ言葉も覚えられるように）。
+   ============================================================ */
+const SUIT_PLAIN = ["萬子（まんず）", "筒子（ぴんず）", "索子（そうず）"];
+/* 進行フェーズ: 0=序盤（山50以上） 1=中盤（25〜49） 2=終盤（24以下） */
+function catPhase(v){ return v.wallLeft >= 50 ? 0 : v.wallLeft >= 25 ? 1 : 2; }
+/* 自分の手のドラ（赤ドラ含む）の枚数 */
+function catMyDora(v){
+  const hand = v.hands[UI.mySeat];
+  if(!Array.isArray(hand)) return 0;
+  const all = hand.slice();
+  for(const m of (v.melds[UI.mySeat] || [])) for(const t of m.tiles) all.push(t);
+  return countDora(all, (v.doraTiles || []).map(t => t.k));
+}
+/* 待ち牌が場にあと何枚残っているか（見えている牌と自分の手の分を引く） */
+function catWaitLeft(v, waits, myCounts){
+  try{
+    const pg = pseudoG();
+    if(!pg) return 0;
+    const vis = visibleCounts(pg, UI.mySeat);
+    let n = 0;
+    for(const k of waits) n += Math.max(0, 4 - vis[k] - (myCounts[k] || 0));
+    return n;
+  }catch(e){ return 0; }
+}
+/* テンパイ情報 {waits, left}。13枚のテンパイと、14枚で「すてればテンパイ」の場合の両方を見る */
+function catTenpaiInfo(v){
+  const hand = v.hands[UI.mySeat];
+  if(!Array.isArray(hand) || !hand.length) return null;
+  const mc = (v.melds[UI.mySeat] || []).length;
+  const w13 = catMyWaits(v);
+  if(w13 && w13.length) return {waits: w13, left: catWaitLeft(v, w13, countsOf(hand))};
+  if(hand.length % 3 === 2){
+    try{
+      const pg = pseudoG();
+      if(pg){
+        const d = cpuBestDiscard(pg, UI.mySeat, {});
+        if(d && d.idx >= 0 && hand[d.idx]){
+          const rest = hand.filter((_, i) => i !== d.idx);
+          const c = countsOf(rest);
+          if(shantenHand(c, mc) === 0){
+            const w = waitsHand(c, mc);
+            if(w.length) return {waits: w, left: catWaitLeft(v, w, c)};
+          }
+        }
+      }
+    }catch(e){}
+  }
+  return null;
+}
+function catWaitNames(waits){
+  return waits.slice(0, 3).map(k => tileName(k)).join("と") + (waits.length > 3 ? "など" : "");
+}
+function catTenpaiText(info){
+  let t = "あと1まいで あがれる形（テンパイ）ニャ。" + catWaitNames(info.waits) + "が くれば あがりニャ。";
+  if(info.left >= 6) t += "まだ " + info.left + "まいも 残っているニャ。あがれる 望みが 大きいニャ";
+  else if(info.left >= 3) t += "まだ " + info.left + "まい 残っているニャ";
+  else if(info.left >= 1) t += "でも あと " + info.left + "まいしか 残っていないニャ。少ないニャ";
+  else t += "でも その ぱいは もう 全部 見えている所に あるニャ。来ることは ないニャ";
+  return t;
+}
+/* 終盤×相手リーチの守り文（ベタオリ含む） */
+function catLateDefenseText(v, oppSeat){
+  const safe = catSafeKinds(v, oppSeat);
+  const nm = seatName(oppSeat) + "さんが";
+  if(safe.length)
+    return "もう 終わりが 近いニャ。" + nm + " 『あと1まい』と 言っているニャ（リーチ中）。あいてが すてたのと おなじ " + safe.slice(0, 2).map(k => tileName(k)).join("と") + "は 安全ニャ。それを すてるニャ";
+  return "もう 終わりが 近いニャ。" + nm + " 『あと1まい』と 言っているニャ（リーチ中）。じぶんは あきらめて、安全な ぱいだけ すてることも 考えるニャ（ベタオリ）";
+}
+/* 役の気配（簡易推定。断定せず「見える」程度の言い方にする） */
+function catYakuHint(v){
+  const hand = v.hands[UI.mySeat];
+  if(!Array.isArray(hand) || !hand.length) return null;
+  const all = hand.slice();
+  for(const m of (v.melds[UI.mySeat] || [])) for(const t of m.tiles) all.push(t);
+  if(!all.length) return null;
+  const counts = countsOf(all);
+  const suitN = [0, 0, 0];
+  let honors = 0, simples = 0;
+  for(const t of all){
+    const s = suitOf(t.k);
+    if(s === 3) honors++;
+    else { suitN[s]++; if(isSimple(t.k)) simples++; }
+  }
+  let bs = 0;
+  for(let s = 1; s < 3; s++) if(suitN[s] > suitN[bs]) bs = s;
+  let pairs = 0, honorPairs = 0;
+  for(let k = 0; k < 34; k++) if(counts[k] >= 2){ pairs++; if(k >= 27) honorPairs++; }
+  if(suitN[bs] >= 10)
+    return "『" + SUIT_PLAIN[bs] + "』の ぱいが " + suitN[bs] + "まいも あるニャ。おなじ色ばかり 集める作戦（染め手）が 見えるニャ";
+  if(suitN[bs] >= 7 && honors >= 3 && suitN[bs] + honors >= 11)
+    return "『" + SUIT_PLAIN[bs] + "』と もじの ぱいが 多いニャ。おなじ色と もじを 集める作戦（混一色）が 見えるニャ";
+  if(pairs >= 5)
+    return "同じ ぱいの 組が " + pairs + "組も あるニャ。組を 7つ 作る作戦（七対子）が 見えるニャ";
+  if(honorPairs >= 2)
+    return "同じ もじの ぱいが " + honorPairs + "組 あるニャ。同じ ぱいを 3つ 集める作戦（対々和）が 見えるニャ";
+  if(honors === 0 && simples >= 11)
+    return "まんなかの数字の ぱいばかりニャ。まんなかの数字ばかり 集める作戦（タンヤオ）が 見えるニャ";
+  return null;
+}
+/* たくさん ないている相手への注意（副露の色の偏りも推定する） */
+function catOppMeldWarn(v){
+  let best = null;
+  for(let s = 0; s < 4; s++){
+    if(s === UI.mySeat) continue;
+    const ms = v.melds[s] || [];
+    if(ms.length >= 3 && (!best || ms.length > best.ms.length)) best = {s: s, ms: ms};
+  }
+  if(!best) return null;
+  const suitN = [0, 0, 0];
+  let n = 0;
+  for(const m of best.ms) for(const t of m.tiles){
+    const su = suitOf(t.k);
+    if(su < 3){ suitN[su]++; n++; }
+  }
+  let bs = 0;
+  for(let i = 1; i < 3; i++) if(suitN[i] > suitN[bs]) bs = i;
+  if(n >= 7 && suitN[bs] >= 7)
+    return seatName(best.s) + "さんは たくさん ないているニャ。『" + SUIT_PLAIN[bs] + "』ばかり 集めているみたいニャ。その ぱいに 気をつけるニャ";
+  return seatName(best.s) + "さんは たくさん ないているニャ。あがりが 近いかも しれないニャ、気をつけるニャ";
+}
+/* 自分の順位と点差 */
+function catMyRank(v){
+  const my = v.scores[UI.mySeat];
+  let rank = 1;
+  for(let s = 0; s < 4; s++) if(v.scores[s] > my) rank++;
+  const sorted = v.scores.slice().sort((a, b) => b - a);
+  return {
+    rank: rank, my: my,
+    topDiff: sorted[0] - my,
+    lead2: rank === 1 ? my - sorted[1] : 0,
+    thirdDiff: rank === 4 ? sorted[2] - my : 0
+  };
+}
+/* 最終局（東風なら東4局、半荘なら南4局）か */
+function catIsFinalKyoku(v){
+  if(!v || v.kyoku !== 3) return false;
+  if(v.roundWind >= 1) return true;
+  try{ return !!(UI.settings && UI.settings.matchLen === 0); }catch(e){ return false; }
+}
+function catFinalText(v, tinfo){
+  const r = catMyRank(v);
+  if(r.rank === 1)
+    return "これが 最後の 回ニャ。いま 1位ニャ！ あがれば そのまま 1位で 終わりニャ" + (tinfo ? "。あと1まいの形でも、終われば 点が もらえるニャ" : "。あと1まいの形で 終わるのも 大事ニャ");
+  if(r.rank === 4){
+    if(r.thirdDiff > 0)
+      return "これが 最後の 回ニャ。いま 4位で、3位まで " + r.thirdDiff.toLocaleString() + "点ニャ。あがれば 順位が 上がるかも ニャ";
+    return "これが 最後の 回ニャ。いま 4位ニャ。あがれば 順位が 上がるかも ニャ";
+  }
+  return "これが 最後の 回ニャ。いま " + r.rank + "位で、1位まで " + r.topDiff.toLocaleString() + "点ニャ。あがると 順位が 変わるかも ニャ";
+}
+/* 点数状況（言う価値があるときだけ返す） */
+function catScoreText(v){
+  const r = catMyRank(v);
+  if(r.rank === 1){
+    if(r.lead2 >= 8000) return "いま 1位で、2位に " + r.lead2.toLocaleString() + "点 勝っているニャ。むりに 攻めなくても 大丈夫ニャ";
+    if(r.lead2 >= 1 && r.lead2 < 3000) return "いま 1位だけど、2位と " + r.lead2.toLocaleString() + "点しか 違わないニャ。まもりも 大事ニャ";
+    return null;
+  }
+  if(r.rank === 4){
+    if(r.thirdDiff <= 0) return null;
+    return "いま 4位ニャ。3位まで " + r.thirdDiff.toLocaleString() + "点ニャ。あがって 近づくニャ";
+  }
+  if(r.topDiff >= 1 && r.topDiff <= 8000) return "1位まで " + r.topDiff.toLocaleString() + "点ニャ。あがれば 届くニャ";
+  return null;
+}
+/* 局面アドバイス本体：優先度の一番高い提案を1つだけ返す（なければ null） */
+function catSituationAdvice(){
+  if(!CAT.on) return null;
+  const v = UI.view;
+  if(!v || !Array.isArray(v.hands[UI.mySeat]) || !v.hands[UI.mySeat].length) return null;
+  let msg = null, prio = 0;
+  const set = (p, t) => { if(t && p > prio){ prio = p; msg = t; } };
+  const phase = catPhase(v);
+  const riichiOpps = [];
+  for(let s = 0; s < 4; s++) if(s !== UI.mySeat && v.riichi[s]) riichiOpps.push(s);
+  const tinfo = catTenpaiInfo(v);
+  if(riichiOpps.length && phase === 2) set(100, catLateDefenseText(v, riichiOpps[0]));
+  if(riichiOpps.length && tinfo)
+    set(95, seatName(riichiOpps[0]) + "さんも 『あと1まい』と 言ったニャ（リーチ）。あなたも あと1まいの形ニャ。あがれる ぱいは あと" + tinfo.left + "まい 残っているニャ。攻めるか、安全な ぱいで まもるか 考えるニャ");
+  if(tinfo) set(90, catTenpaiText(tinfo));
+  if(riichiOpps.length) set(85, catRiichiWarnText(v, riichiOpps[0]));
+  set(80, catYakuHint(v));
+  const dn = catMyDora(v);
+  if(dn >= 3) set(75, "ボーナスの ぱい（ドラ）が " + dn + "まいも あるニャ。あがれば 点が 高くなるニャ！");
+  else if(dn >= 1) set(75, "ボーナスの ぱい（ドラ）が " + dn + "まい あるニャ。あがると 点が 少し 高くなるニャ");
+  set(65, catOppMeldWarn(v));
+  if(catIsFinalKyoku(v)) set(60, catFinalText(v, tinfo));
+  set(50, catScoreText(v));
+  return msg;
+}
+/* フェーズ別の基本の一言（局面アドバイスが無いときの土台） */
+function catPhaseText(v){
+  const hand = v.hands[UI.mySeat];
+  const mc = (v.melds[UI.mySeat] || []).length;
+  const sh = shantenHand(countsOf(hand), mc);
+  if(sh === -1) return "あがれる形に なったニャ！";
+  if(sh === 0) return "1まい すてれば、あと1まいで あがれる形（テンパイ）ニャ。よく 考えて すてるニャ";
+  const ph = catPhase(v);
+  if(ph === 0) return "始まったばかりニャ。あがりまで あと" + sh + "まいニャ。もじの ぱいと はじっこの ぱいから すてるニャ";
+  if(ph === 1) return "まんなか辺りニャ。あがりまで あと" + sh + "まいニャ。みんなが すてた ぱいも 見ながら 進めるニャ";
+  return "もう 終わりが 近いニャ。あがりまで あと" + sh + "まいニャ。あぶない ぱいに 気をつけるニャ";
+}
+/* 自分の番が来るたび、吹き出しを局面アドバイスに更新する（声は出さない） */
+function catTurnAdvice(){
+  if(!CAT.on) return;
+  try{
+    const v = UI.view;
+    if(!v || !Array.isArray(v.hands[UI.mySeat]) || !v.hands[UI.mySeat].length) return;
+    const t = catSituationAdvice() || catPhaseText(v);
+    if(t) catBubble(t);
+  }catch(e){}
 }
 /* 設定UIの同期 */
 function syncCatUI(){
@@ -2059,42 +2278,42 @@ function chartSec(el, title, note, kinds){
   }
 }
 function buildChart(body){
-  chartSec(body, "萬子（マンズ）", "数字の漢字と「萬」の字で読みます。1と9は「端牌（ちゃんぱい）」で、真ん中の牌より役を作りにくい牌です。", [0, 4, 8]);
-  chartSec(body, "筒子（ピンズ）", "丸い模様の数で読みます。", [9, 11, 13, 16]);
-  chartSec(body, "索子（ソーズ）", "竹の模様の数で読みます。", [18, 20, 22, 25]);
-  chartSec(body, "字牌（ツーパイ）", "東・南・西・北は「風牌」、白・發・中は「三元牌」。三元牌は3枚そろえるだけで役牌になります。風牌は、自分の風か場の風のときに役牌になります。", [27, 28, 29, 30, 31, 32, 33]);
+  chartSec(body, "萬子（まんず）", "数字が 漢字で 書いてある ぱい。1と9は はじっこの ぱいで、まんなかの ぱいより 少し そろいにくい。", [0, 4, 8]);
+  chartSec(body, "筒子（ぴんず）", "丸い 模様が、数字の数だけ ついている ぱい。", [9, 11, 13, 16]);
+  chartSec(body, "索子（そうず）", "竹の 模様が、数字の数だけ ついている ぱい。1だけは 鳥の 絵に なっている。", [18, 20, 22, 25]);
+  chartSec(body, "字牌（じはい）", "『東・南・西・北』と『白・發・中』の ぱい。白・發・中は 同じものを 3つ 集めると、それだけで 役（あがるための 決まり）が 1つ できる。東・南・西・北は、場の方角や 自分の方角と 同じ ぱいを 3つ 集めると 役が できる。", [27, 28, 29, 30, 31, 32, 33]);
   const h = document.createElement("div");
   h.className = "chart-sec";
   h.textContent = "主な役";
   body.appendChild(h);
   const yaku = [
-    ["リーチ", "1翻（鳴かずにテンパイして宣言）"],
-    ["門前清自摸和（ツモ）", "1翻"],
-    ["平和", "1翻（順子だけ＋両面待ち）"],
-    ["断ヤオ九（タンヤオ）", "1翻（2〜8の牌だけ）"],
-    ["一盃口", "1翻"],
-    ["役牌", "1翻（三元牌・場風・自風を3枚）"],
-    ["七対子", "2翻（対子を7組）"],
-    ["三色同順", "2翻（鳴くと1翻）"],
-    ["一気通貫", "2翻（鳴くと1翻）"],
-    ["混全帯ヤオ九", "2翻（鳴くと1翻）"],
-    ["対々和", "2翻（刻子だけ）"],
-    ["三暗刻", "2翻"],
-    ["二盃口", "3翻"],
-    ["混一色", "3翻（鳴くと2翻）"],
-    ["純全帯ヤオ九", "3翻（鳴くと2翻）"],
-    ["清一色", "6翻（鳴くと5翻）"],
-    ["役満", "国士無双・四暗刻・大三元・字一色 など"]
+    ["リーチ", "1翻", "他の人から ぱいを もらわずに あと1まいの形にして、『あと1まい』と みんなに 言うと できる"],
+    ["門前清自摸和（ツモ）", "1翻", "他の人から もらわずに、自分で 引いた ぱいで あがる"],
+    ["平和（ピンフ）", "1翻", "全部が 数字の並びで できていて、あがれる ぱいが 2種類以上ある形"],
+    ["断ヤオ九（タンヤオ）", "1翻", "2〜8の まんなかの数字の ぱいだけで 作る"],
+    ["一盃口（イーペーコー）", "1翻", "同じ 数字の並びが 2組ある"],
+    ["役牌（やくはい）", "1翻", "白・發・中や、方角の ぱいを 同じもの 3つ 集める"],
+    ["七対子（チートイ）", "2翻", "同じ ぱいの 組（2つずつ）を 7組 集める"],
+    ["三色同順（さんしょく）", "2翻（ないくと1翻）", "3つの色で、同じ 数字の並びを 作る"],
+    ["一気通貫（いっきつうかん）", "2翻（ないくと1翻）", "同じ色で『1・2・3』『4・5・6』『7・8・9』の 並びを 全部 作る"],
+    ["混全帯ヤオ九（チャンタ）", "2翻（ないくと1翻）", "全部の 組に、1・9・もじの ぱいの どれかが 入っている"],
+    ["対々和（トイトイ）", "2翻", "全部の 組が『同じ ぱい 3つ』で できている"],
+    ["三暗刻（さんあんこう）", "2翻", "『同じ ぱい 3つ』が 3組あって、他の人から もらっていない"],
+    ["二盃口（リャンペーコー）", "3翻", "同じ 数字の並びが、2組ずつ 2種類ある"],
+    ["混一色（ホンイツ）", "3翻（ないくと2翻）", "1つの色と もじの ぱいだけで 作る"],
+    ["純全帯ヤオ九（ジュンチャン）", "3翻（ないくと2翻）", "全部の 組に、1・9の ぱいが 入っている（もじは なし）"],
+    ["清一色（チンイツ）", "6翻（ないくと5翻）", "1つの色の ぱいだけで 作る。とても 点が 高い"],
+    ["役満（やくまん）", "いちばん すごい", "国士無双・四暗刻・大三元・字一色など。めったに 出ない 特別な あがり"]
   ];
   let rows = "";
-  for(const y of yaku) rows += "<tr><td>" + y[0] + "</td><td>" + y[1] + "</td></tr>";
+  for(const y of yaku) rows += "<tr><td>" + y[0] + "<br><span style=\"font-size:12.5px;color:#55604f;\">" + y[2] + "</span></td><td>" + y[1] + "</td></tr>";
   const tbl = document.createElement("table");
   tbl.className = "yakulist";
   tbl.innerHTML = rows;
   body.appendChild(tbl);
   const n = document.createElement("div");
   n.className = "chart-note";
-  n.textContent = "基本の形は「同じ牌3枚（刻子）か、数字の並び3枚（順子）を4組」と「同じ牌2枚（雀頭）1組」です。あがるには役が最低1つ必要で、ドラは役ではないので、ドラだけではあがれません。";
+  n.textContent = "基本の形は、『同じ ぱい 3つ』か『数字の並び 3つ』を 4組と、『同じ ぱい 2つ』を 1組 集めた形。あがるには『役』が 最低 1つ いる。ボーナスの ぱい（ドラ）は 役では ないので、ドラだけでは あがれない。";
   body.appendChild(n);
 }
 function openChart(){
@@ -2244,6 +2463,7 @@ function presentTurn(prompt, respond){
   UI.turnCtx = {prompt: prompt, respond: respond};
   UI.selIdx = -1;
   UI.recoIdx = computeRecoIdx(prompt);
+  catTurnAdvice();
   clearActions();
   renderHand();
   if(prompt.mustTsumogiri){
@@ -2385,7 +2605,7 @@ function showFinal(standings){
     ? "サポートが一段下がりました（" + STAGE_NAMES[beforeLv] + "→" + STAGE_NAMES[afterLv] + "）。だんだん牌を覚えてきましたね。"
     : "";
   if(afterLv < beforeLv)
-    catSay("サポートが一段下がって「" + STAGE_NAMES[afterLv] + "」になったニャ。だんだん牌を覚えてきた証拠ニャ！");
+    catSay("お助けが 少し 減って『" + STAGE_NAMES[afterLv] + "』に なったニャ。だんだん ぱいを 覚えてきた 証拠ニャ！");
   const rows = standings.order.map((s, i) =>
     '<div class="rankrow"><span>' + (i + 1) + '位 ' + seatName(s) + '</span><b>' + standings.scores[s].toLocaleString() + '点</b></div>').join("");
   $("f-ranks").innerHTML = rows;
