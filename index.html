@@ -173,9 +173,51 @@
     box-shadow: 0 1px 2px rgba(0,0,0,.3); line-height:1.5;
   }
   .learninfo { text-align:center; font-size: 13.5px; font-weight:700; color:#ffeeb0; min-height: 19px; margin-top: 3px; }
+  /* ---------- 指南猫こあちゃん ---------- */
+  .catrow { display:flex; align-items:flex-end; gap:8px; margin-top:8px; }
+  .catrow.off { display:none; }
+  .catface { flex:none; width:62px; height:62px; cursor:pointer; -webkit-tap-highlight-color: transparent; }
+  .catface svg { width:100%; height:100%; display:block; filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
+  .cat-eye { transform-box: fill-box; transform-origin: center; animation: catblink 4.4s infinite; }
+  @keyframes catblink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.08); } }
+  .catbubble {
+    position:relative; flex:1; background:#fffdf5; color:#22301f; border-radius:12px;
+    padding:8px 11px; font-size:13.5px; font-weight:700; line-height:1.5; min-height:38px;
+    box-shadow: 0 2px 6px rgba(0,0,0,.3);
+  }
+  .catbubble::before {
+    content:""; position:absolute; left:-6px; bottom:14px; width:13px; height:13px;
+    background:#fffdf5; transform: rotate(45deg); border-radius:2px;
+  }
+  .catbubble.pop { animation: catpop .18s ease-out; }
+  @keyframes catpop { from { transform: scale(.96); opacity:.5; } to { transform: scale(1); opacity:1; } }
+  .catvoicebtn { flex:none; font-size:11.5px; padding:5px 8px; }
   .chart-sec { font-weight:800; margin: 14px 0 2px; color:#8a5a00; font-size: 15.5px; }
   .chart-tiles { display:flex; gap:3px; flex-wrap:wrap; margin: 5px 0 4px; }
   .chart-note { font-size: 13px; color:#55604f; line-height: 1.65; }
+  /* ---------- 3D表示（牌の厚みと卓の奥行き） ---------- */
+  .tile {
+    box-shadow: inset 0 0 0 1px rgba(158,146,112,.5), inset 0 -.16em 0 rgba(122,110,80,.16),
+      0 .07em 0 #e9dfc4, 0 .14em 0 #d0c49e, 0 .21em 0 #b3a67f, 0 .30em .16em rgba(0,0,0,.5);
+  }
+  .tile.back {
+    box-shadow: inset 0 0 0 1px rgba(146,88,12,.45), inset 0 -.16em 0 rgba(120,66,6,.25),
+      0 .07em 0 #f0ab42, 0 .14em 0 #d17f13, 0 .21em 0 #a8640c, 0 .30em .16em rgba(0,0,0,.5);
+  }
+  .table { box-shadow: inset 0 0 60px rgba(0,0,0,.45), inset 0 -34px 55px rgba(0,0,0,.38), inset 0 22px 40px rgba(255,255,255,.06), 0 14px 34px rgba(0,0,0,.5); }
+  .center { box-shadow: 0 7px 18px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.16); }
+  .handwrap { perspective: 620px; }
+  .hand .tile { transform: rotateX(-13deg); transform-origin: 50% 100%; }
+  .hand .tile.sel { transform: translateY(-11px) rotateX(-5deg) scale(1.06); }
+  .hand .tile.reco { box-shadow: 0 0 0 2.5px #ffd94d, 0 0 16px 5px rgba(255,217,77,.9), 0 .07em 0 #e9dfc4, 0 .14em 0 #d0c49e, 0 .21em 0 #b3a67f, 0 .30em .16em rgba(0,0,0,.5); }
+  .backs .tile { transform: rotateX(-16deg); transform-origin: 50% 100%; }
+  .melds .tile { transform: rotateX(-8deg); transform-origin: 50% 100%; }
+  /* フラット表示（従来の2D） */
+  body.flat .tile { box-shadow: 0 2px 0 #b7ac8e, 0 3px 4px rgba(0,0,0,.35); }
+  body.flat .tile.back { box-shadow: 0 2px 0 #9c5c08, 0 3px 4px rgba(0,0,0,.35); }
+  body.flat .hand .tile, body.flat .backs .tile, body.flat .melds .tile { transform: none; }
+  body.flat .hand .tile.sel { transform: translateY(-11px); }
+  body.flat .hand .tile.reco { box-shadow: 0 0 0 2.5px #ffd94d, 0 0 16px 5px rgba(255,217,77,.9), 0 3px 4px rgba(0,0,0,.35); }
 </style>
 </head>
 <body>
@@ -211,6 +253,21 @@
       <button data-v="0">なし</button>
     </div>
     <div class="note" id="support-status" style="margin-top:7px;"></div>
+    <div class="seglabel">表示（3Dは牌に厚みが出て、卓に奥行きが出ます）</div>
+    <div class="seg" id="seg-view">
+      <button data-v="3d" class="sel">3D（立体）</button>
+      <button data-v="flat">フラット</button>
+    </div>
+    <div class="seglabel">指南猫こあちゃん（対局中に吹き出しで助言します）</div>
+    <div class="seg" id="seg-cat">
+      <button data-v="on" class="sel">ON</button>
+      <button data-v="off">OFF</button>
+    </div>
+    <div class="seglabel">猫ボイス（こあちゃんの声で読み上げます）</div>
+    <div class="seg" id="seg-catvoice">
+      <button data-v="on" class="sel">ON</button>
+      <button data-v="off">OFF</button>
+    </div>
   </div>
 
   <button class="bigbtn" id="btn-solo">一人で打つ（CPU×3）</button>
@@ -260,6 +317,7 @@
         <option value="2">つよい</option>
       </select>
       <button class="iconbtn" id="btn-sound">音 ON</button>
+      <button class="iconbtn" id="btn-view">表示 3D</button>
       <button class="iconbtn" id="btn-quit">退出</button>
     </span>
   </div>
@@ -278,6 +336,31 @@
   <div class="msg" id="msg"></div>
   <div class="actions" id="actions"></div>
   <div class="claimbar" id="claimbar"><div></div></div>
+  <div class="catrow" id="cat-row">
+    <div class="catface" id="cat-face" role="button" aria-label="指南猫こあちゃん（タップで助言）">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points="17,40 29,9 49,29" fill="#fdf6e3" stroke="#d9c9a8" stroke-width="2" stroke-linejoin="round"/>
+        <polygon points="83,40 71,9 51,29" fill="#fdf6e3" stroke="#d9c9a8" stroke-width="2" stroke-linejoin="round"/>
+        <polygon points="23,35 30,19 42,29" fill="#f7b8c4"/>
+        <polygon points="77,35 70,19 58,29" fill="#f7b8c4"/>
+        <ellipse cx="50" cy="59" rx="36" ry="30" fill="#fdf6e3" stroke="#d9c9a8" stroke-width="2"/>
+        <ellipse cx="27" cy="67" rx="5.5" ry="3.2" fill="#f9cdd4" opacity=".75"/>
+        <ellipse cx="73" cy="67" rx="5.5" ry="3.2" fill="#f9cdd4" opacity=".75"/>
+        <ellipse class="cat-eye" cx="37" cy="55" rx="3.6" ry="5.4" fill="#33302a"/>
+        <ellipse class="cat-eye" cx="63" cy="55" rx="3.6" ry="5.4" fill="#33302a"/>
+        <path d="M46,63 h8 l-4,5.4 z" fill="#e88ca0"/>
+        <path d="M50,68.5 q-3.2,4.4 -7.5,2.2 M50,68.5 q3.2,4.4 7.5,2.2" fill="none" stroke="#b08968" stroke-width="1.8" stroke-linecap="round"/>
+        <g stroke="#c9b18c" stroke-width="1.6" stroke-linecap="round">
+          <line x1="7" y1="57" x2="25" y2="60.5"/>
+          <line x1="8.5" y1="67" x2="25.5" y2="66"/>
+          <line x1="93" y1="57" x2="75" y2="60.5"/>
+          <line x1="91.5" y1="67" x2="74.5" y2="66"/>
+        </g>
+      </svg>
+    </div>
+    <div class="catbubble" id="cat-bubble">こあちゃんニャ。困ったらわたしをタップするニャ。</div>
+    <button class="iconbtn catvoicebtn" id="btn-catvoice">ボイス ON</button>
+  </div>
   <div class="handwrap">
     <div class="hand" id="hand"></div>
     <div class="tsumogiri-hint" id="hand-hint"></div>
@@ -1753,6 +1836,208 @@ function renderLearnInfo(){
   }
   el.textContent = t;
 }
+/* ============================================================
+   指南猫「こあちゃん」（吹き出し＋ボイスで助言する案内役）
+   学習サポートとは別に、状況の変化を見て声をかける。
+   ============================================================ */
+const CAT_KEY = "mahjong-real-cat";
+let CAT = {on: true, voice: true};
+function loadCat(){
+  try{
+    const s = localStorage.getItem(CAT_KEY);
+    if(s){
+      const p = JSON.parse(s);
+      if(p){ CAT.on = p.on !== false; CAT.voice = p.voice !== false; }
+    }
+  }catch(e){}
+}
+function saveCat(){
+  try{ localStorage.setItem(CAT_KEY, JSON.stringify(CAT)); }catch(e){}
+}
+let catVoices = [];
+function catRefreshVoices(){
+  try{
+    if(typeof speechSynthesis !== "undefined" && speechSynthesis.getVoices){
+      const vs = speechSynthesis.getVoices();
+      if(vs && vs.length) catVoices = vs;
+    }
+  }catch(e){}
+}
+function catStopSpeak(){
+  try{ if(typeof speechSynthesis !== "undefined") speechSynthesis.cancel(); }catch(e){}
+}
+function catSpeak(text){
+  if(!CAT.on || !CAT.voice || !text) return;
+  try{
+    if(typeof speechSynthesis === "undefined" || typeof SpeechSynthesisUtterance === "undefined") return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "ja-JP";
+    u.pitch = 1.4;
+    u.rate = 1.05;
+    if(!catVoices.length) catRefreshVoices();
+    const jv = catVoices.find(v => (v.lang || "").toLowerCase().indexOf("ja") === 0)
+      || catVoices.find(v => (v.lang || "").indexOf("JP") >= 0);
+    if(jv) u.voice = jv;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+function catSay(text){
+  if(!CAT.on || !text) return;
+  const b = $("cat-bubble");
+  if(b){
+    b.textContent = text;
+    b.classList.remove("pop");
+    void b.offsetWidth;
+    b.classList.add("pop");
+  }
+  catSpeak(text);
+}
+/* 自分の手牌がテンパイなら待ち牌の配列、そうでなければ null */
+function catMyWaits(v){
+  const hand = v.hands[UI.mySeat];
+  if(!Array.isArray(hand) || hand.length === 0 || hand.length % 3 !== 1) return null;
+  const mc = (v.melds[UI.mySeat] || []).length;
+  const counts = countsOf(hand);
+  if(shantenHand(counts, mc) !== 0) return null;
+  return waitsHand(counts, mc);
+}
+/* oppSeat に対する現物（安全牌）のうち、自分の手牌にある牌種 */
+function catSafeKinds(v, oppSeat){
+  const hand = v.hands[UI.mySeat];
+  if(!Array.isArray(hand)) return [];
+  const pond = new Set();
+  for(const rec of (v.discards[oppSeat] || [])) if(rec && rec.tile) pond.add(rec.tile.k);
+  const out = [];
+  for(const t of hand) if(pond.has(t.k) && !out.includes(t.k)) out.push(t.k);
+  return out;
+}
+function catRiichiWarnText(v, oppSeat){
+  const safe = catSafeKinds(v, oppSeat);
+  let t = seatName(oppSeat) + "がリーチニャ！";
+  if(safe.length) t += " 手牌の" + safe.slice(0, 2).map(k => tileName(k)).join("と") + "は現物で安全ニャ";
+  else t += " 現物が見当たらないニャ。危ない牌に気をつけるニャ";
+  return t;
+}
+function catKyokuText(v){
+  const tips = [
+    "まずは字牌と、離れた端の牌から整理するニャ",
+    "ドラの近くの牌は大事にするニャ",
+    "2つ並んだ形（ターツ）を増やすと手が進むニャ",
+    "相手の河もよく見ておくニャ",
+    "あせらず一枚ずつ確かめるニャ"
+  ];
+  const n = Math.abs(v.roundWind * 4 + v.kyoku + (v.honba || 0)) % tips.length;
+  let t = WINDS[v.roundWind] + (v.kyoku + 1) + "局ニャ。" + tips[n];
+  if(v.dealer === UI.mySeat) t += " あなたが親ニャ、あがって連荘するニャ！";
+  return t;
+}
+/* 状態の変化を見て、優先度の一番高い一言だけを言う */
+const catSt = {kyokuKey: null, riichi: [false, false, false, false], tenpai: false};
+function catWatch(){
+  if(!CAT.on) return;
+  const v = UI.view;
+  if(!v || !Array.isArray(v.hands[UI.mySeat])) return;
+  let msg = "", prio = 0;
+  const set = (p, t) => { if(p > prio){ prio = p; msg = t; } };
+  const key = v.roundWind * 1000 + v.kyoku * 10 + (v.honba || 0);
+  if(key !== catSt.kyokuKey){
+    catSt.kyokuKey = key;
+    catSt.riichi = [false, false, false, false];
+    catSt.tenpai = false;
+    set(1, catKyokuText(v));
+  }
+  for(let s = 0; s < 4; s++){
+    const now = !!v.riichi[s];
+    if(now && !catSt.riichi[s]){
+      if(s === UI.mySeat){
+        const w = catMyWaits(v);
+        set(4, "リーチニャ！" + (w && w.length ? " 待ちは" + w.map(k => tileName(k)).join("と") + "ニャ" : " あとは待つだけニャ"));
+      } else {
+        set(5, catRiichiWarnText(v, s));
+      }
+    }
+    catSt.riichi[s] = now;
+  }
+  const w = catMyWaits(v);
+  const tp = !!w;
+  if(tp && !catSt.tenpai && !v.riichi[UI.mySeat])
+    set(3, "テンパイだニャ！ 待ちは" + w.map(k => tileName(k)).join("と") + "ニャ");
+  catSt.tenpai = tp;
+  if(msg) catSay(msg);
+}
+/* 局の結果への一言（showResult から呼ぶ） */
+function catResultSay(result){
+  if(!CAT.on || !result) return;
+  if(result.type === "ryuukyoku"){
+    catSay(result.tenpai && result.tenpai[UI.mySeat]
+      ? "流局ニャ。テンパイでよく守ったニャ、次もこの調子ニャ"
+      : "流局ニャ。ノーテンだったけど、次は手を作っていくニャ");
+    return;
+  }
+  if(result.winner === UI.mySeat){
+    if(result.ev && result.ev.yakuman > 0){ catSay("役満ニャ！！ すごすぎるニャ、おめでとうニャ！"); return; }
+    const ys = result.ev && result.ev.yaku ? result.ev.yaku.map(y => y.name) : [];
+    catSay((ys.length ? ys.slice(0, 3).join("・") + "で" : "") + "あがりニャ！ やったニャ、すごいニャ！");
+  } else {
+    catSay("あがられちゃったニャ。でも次があるニャ、切り替えるニャ");
+  }
+}
+/* 猫タップ時の助言 */
+function catAdviceText(){
+  const v = UI.view;
+  if(!v || !Array.isArray(v.hands[UI.mySeat]) || v.hands[UI.mySeat].length === 0)
+    return "まだ対局が始まっていないニャ。始まったら助言するニャ";
+  const w = catMyWaits(v);
+  if(w && w.length) return "テンパイ中ニャ。待ちは" + w.map(k => tileName(k)).join("と") + "ニャ。そのまま待つニャ";
+  for(let s = 0; s < 4; s++){
+    if(s !== UI.mySeat && v.riichi[s]){
+      const safe = catSafeKinds(v, s);
+      if(safe.length) return seatName(s) + "がリーチ中ニャ。手牌の" + safe.slice(0, 2).map(k => tileName(k)).join("と") + "は現物で安全ニャ";
+    }
+  }
+  const hand = v.hands[UI.mySeat];
+  if(hand.length % 3 === 2){
+    try{
+      const pg = pseudoG();
+      if(pg){
+        const d = cpuBestDiscard(pg, UI.mySeat, {});
+        if(d && d.idx >= 0 && hand[d.idx]){
+          let t = tileName(hand[d.idx].k) + "を切るといいニャ";
+          if(d.riichi) t += "。リーチもできるニャ！";
+          return t;
+        }
+      }
+    }catch(e){}
+  }
+  const sh = shantenHand(countsOf(hand), (v.melds[UI.mySeat] || []).length);
+  if(sh > 0) return "いまは" + sh + "シャンテンニャ。字牌と離れた端牌から整理するニャ";
+  return "いい形ニャ。そのまま進めるニャ";
+}
+function onCatTap(){
+  if(!CAT.on) return;
+  catSay(catAdviceText());
+}
+/* 設定UIの同期 */
+function syncCatUI(){
+  const row = $("cat-row");
+  if(row && row.classList) row.classList.toggle("off", !CAT.on);
+  const vb = $("btn-catvoice");
+  if(vb) vb.textContent = (CAT.on && CAT.voice) ? "ボイス ON" : "ボイス OFF";
+  for(const b of document.querySelectorAll("#seg-cat button")) b.classList.toggle("sel", (b.dataset.v === "on") === CAT.on);
+  for(const b of document.querySelectorAll("#seg-catvoice button")) b.classList.toggle("sel", (b.dataset.v === "on") === CAT.voice);
+}
+function setCat(on){
+  CAT.on = !!on;
+  if(!CAT.on) catStopSpeak();
+  saveCat(); syncCatUI();
+}
+function setCatVoice(on){
+  CAT.voice = !!on;
+  if(!CAT.voice) catStopSpeak();
+  saveCat(); syncCatUI();
+}
+
 /* ---------- 牌と役の早見表 ---------- */
 function chartTiles(el, kinds){
   const row = document.createElement("div");
@@ -1880,6 +2165,7 @@ function renderAll(){
     }
   }
   renderHand();
+  catWatch();
 }
 function renderHand(){
   const hand = myHand();
@@ -2088,6 +2374,7 @@ function showResult(result, isHostSide, onNext){
   }
   card.classList.add("on");
   sndWin();
+  catResultSay(result);
 }
 function showFinal(standings){
   const beforeLv = supportLevel();
@@ -2097,6 +2384,8 @@ function showFinal(standings){
   $("f-note").textContent = afterLv < beforeLv
     ? "サポートが一段下がりました（" + STAGE_NAMES[beforeLv] + "→" + STAGE_NAMES[afterLv] + "）。だんだん牌を覚えてきましたね。"
     : "";
+  if(afterLv < beforeLv)
+    catSay("サポートが一段下がって「" + STAGE_NAMES[afterLv] + "」になったニャ。だんだん牌を覚えてきた証拠ニャ！");
   const rows = standings.order.map((s, i) =>
     '<div class="rankrow"><span>' + (i + 1) + '位 ' + seatName(s) + '</span><b>' + standings.scores[s].toLocaleString() + '点</b></div>').join("");
   $("f-ranks").innerHTML = rows;
@@ -2375,6 +2664,17 @@ segWire("seg-aka", v => { UI.settings.aka = v === "1"; });
 segWire("seg-support", v => { UI.settings.support = v === "auto" ? "auto" : Number(v); renderSupportStatus(); });
 loadProgress();
 renderSupportStatus();
+segWire("seg-cat", v => setCat(v === "on"));
+segWire("seg-catvoice", v => setCatVoice(v === "on"));
+$("btn-catvoice").addEventListener("click", () => setCatVoice(!CAT.voice));
+$("cat-face").addEventListener("click", onCatTap);
+loadCat();
+syncCatUI();
+try{
+  if(typeof speechSynthesis !== "undefined" && "onvoiceschanged" in speechSynthesis)
+    speechSynthesis.onvoiceschanged = catRefreshVoices;
+}catch(e){}
+catRefreshVoices();
 
 function startSolo(){
   UI.mode = "solo";
@@ -2433,6 +2733,19 @@ $("btn-sound").addEventListener("click", () => {
   $("btn-sound").textContent = soundOn ? "音 ON" : "音 OFF";
   if(soundOn) beep(880, 0.06, 0.04);
 });
+/* 表示モード（3D／フラット） */
+let viewMode = "3d";
+try { viewMode = localStorage.getItem("mahjong-real-view") || "3d"; } catch (e) {}
+function setView(m) {
+  viewMode = (m === "flat") ? "flat" : "3d";
+  if (document.body && document.body.classList) document.body.classList.toggle("flat", viewMode === "flat");
+  $("btn-view").textContent = viewMode === "flat" ? "表示 2D" : "表示 3D";
+  document.querySelectorAll("#seg-view button").forEach(b => b.classList.toggle("sel", b.dataset.v === viewMode));
+  try { localStorage.setItem("mahjong-real-view", viewMode); } catch (e) {}
+}
+$("btn-view").addEventListener("click", () => { setView(viewMode === "flat" ? "3d" : "flat"); beep(660, 0.05, 0.03); });
+segWire("seg-view", v => setView(v));
+setView(viewMode);
 $("sel-cpu-live").addEventListener("change", e => {
   UI.settings.cpuLevel = Number(e.target.value);
   if(G) G.cpuLevel = UI.settings.cpuLevel;
