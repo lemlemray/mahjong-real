@@ -157,6 +157,7 @@
   .yakulist { width:100%; border-collapse: collapse; margin: 8px 0; font-size: 15px; }
   .yakulist td { padding: 3px 2px; border-bottom: 1px dotted #c9c2ab; }
   .yakulist td:last-child { text-align:right; font-weight:700; white-space:nowrap; }
+  .yakudesc { font-size:12.5px; color:#55604f; }
   .scorebig { font-size: 24px; font-weight: 800; text-align:center; margin: 8px 0; color:#8a5a00; }
   .deltarow { display:flex; justify-content:space-between; font-size: 14.5px; padding: 2.5px 0; }
   .rankrow { display:flex; justify-content:space-between; font-size: 17px; padding: 7px 2px; border-bottom: 1px solid #e4ddc8; }
@@ -267,6 +268,7 @@
 
   <button class="bigbtn" id="btn-solo">一人で打つ（CPU×3）</button>
   <button class="bigbtn sub" id="btn-chart">牌と役の早見表（初心者向け）</button>
+  <button class="bigbtn sub" id="btn-records">点数記録を見る</button>
 
   <div class="panel">
     <h2>スマホ同士で打つ（最大4人）</h2>
@@ -391,6 +393,16 @@
     <h2>牌と役の早見表</h2>
     <div id="chart-body"></div>
     <button class="bigbtn" id="btn-chart-close">とじる</button>
+  </div>
+</div>
+
+<!-- ======================= RECORDS MODAL ======================= -->
+<div class="modal" id="modal-records">
+  <div class="card">
+    <h2>点数記録</h2>
+    <div id="records-body"></div>
+    <button class="bigbtn sub" id="btn-records-clear">記録を消す</button>
+    <button class="bigbtn" id="btn-records-close">とじる</button>
   </div>
 </div>
 
@@ -2539,7 +2551,7 @@ function deltaRows(deltas){
 }
 function showResult(result, isHostSide, onNext){
   PROG.kyoku++;
-  if(result.type !== "ryuukyoku" && result.winner === UI.mySeat) PROG.wins++;
+  if(result.type !== "ryuukyoku" && result.winner === UI.mySeat){ PROG.wins++; recWin(result); }
   saveProgress();
   const card = $("modal-result");
   const title = $("r-title"), handEl = $("r-hand"), yakuEl = $("r-yaku"), scoreEl = $("r-score"), deltasEl = $("r-deltas");
@@ -2562,7 +2574,7 @@ function showResult(result, isHostSide, onNext){
     title.textContent = result.type === "tsumo" ? wname + " のツモあがり" : wname + " のロンあがり";
     handEl.appendChild(handRowHTML(result.hand, result.melds, result.type === "ron" ? result.winTile : null));
     let rows = "";
-    for(const y of ev.yaku) rows += "<tr><td>" + y.name + "</td><td>" + (ev.yakuman > 0 ? "" : y.han + "翻") + "</td></tr>";
+    for(const y of ev.yaku){ const d = yakuPlain(y.name); rows += "<tr><td>" + y.name + (d ? "<br><span class=\"yakudesc\">" + d + "</span>" : "") + "</td><td>" + (ev.yakuman > 0 ? "" : y.han + "翻") + "</td></tr>"; }
     yakuEl.innerHTML = '<table class="yakulist">' + rows + "</table>";
     if(ev.yakuman > 0) scoreEl.textContent = (ev.yakuman >= 2 ? "ダブル役満 " : "役満 ") + result.mainPay.toLocaleString() + "点";
     else {
@@ -2590,9 +2602,162 @@ function showResult(result, isHostSide, onNext){
   sndWin();
   catResultSay(result);
 }
+
+/* ============================================================
+   点数記録（この端末の中だけに残ります）
+   ・対局の記録：日時・東風/東南・順位・点数
+   ・あがりの記録：自分があがったときの役・翻・符・点数
+   ============================================================ */
+const YAKU_PLAIN = {
+  "リーチ": "あと1まいで あがれる形にして『リーチ』と 言った",
+  "一発": "リーチのあと、1周のうちに あがった",
+  "門前清自摸和": "他の人から もらわずに、自分で引いた ぱいで あがった",
+  "平和": "全部が 数字の並びで、あがれる ぱいが 2種類以上ある",
+  "断ヤオ九": "2〜8の まんなかの数字の ぱいだけで 作った",
+  "一盃口": "同じ 数字の並びが 2組ある",
+  "二盃口": "同じ 数字の並びが、2組ずつ 2種類ある",
+  "七対子": "同じ ぱいの組（2つずつ）を 7組 集めた",
+  "三色同順": "3つの色で、同じ 数字の並びを 作った",
+  "三色同刻": "3つの色で、同じ 数字の『3つ組』を 作った",
+  "一気通貫": "同じ色で『1・2・3』『4・5・6』『7・8・9』の並びを 全部 作った",
+  "混全帯ヤオ九": "全部の組に、1・9・もじの ぱいの どれかが 入っている",
+  "純全帯ヤオ九": "全部の組に、1・9の ぱいが 入っている（もじは なし）",
+  "対々和": "全部の組が『同じ ぱい 3つ』で できている",
+  "三暗刻": "『同じ ぱい 3つ』が 3組あって、他の人から もらっていない",
+  "三槓子": "カン（同じ ぱい 4つ）が 3回 出た",
+  "四槓子": "カンが 4回 出た。めったに 出ない 特別な あがり",
+  "小三元": "白・發・中のうち、2種類が 3つ組で、1種類が 2つ組",
+  "大三元": "白・發・中が 全部 3つ組。めったに 出ない 特別な あがり",
+  "混老頭": "全部が 1・9・もじの ぱいだけで できている",
+  "混一色": "1つの色と、もじの ぱいだけで 作った",
+  "清一色": "1つの色の ぱいだけで 作った。点が とても 高い",
+  "緑一色": "緑色の ぱいだけで 作った。めったに 出ない 特別な あがり",
+  "字一色": "もじの ぱいだけで 作った。めったに 出ない 特別な あがり",
+  "小四喜": "東・南・西・北のうち、3種類が 3つ組で、1種類が 2つ組",
+  "大四喜": "東・南・西・北が 全部 3つ組。めったに 出ない 特別な あがり",
+  "四暗刻": "『同じ ぱい 3つ』が 4組、全部 自分で 集めた。めったに 出ない 特別な あがり",
+  "四暗刻単騎": "四暗刻で、最後の 2つ組を 1まい待ちで あがった",
+  "国士無双": "1・9・もじの ぱいを 全部 1つずつと、どれか 1つを もう1つ 集めた。特別な あがり",
+  "国士無双十三面待ち": "国士無双を、13種類の どれが 来ても あがれる形で あがった",
+  "九蓮宝燈": "同じ色で、1と9が 3つずつ、2〜8が 1つずつ 集まった。特別な あがり",
+  "純正九蓮宝燈": "九蓮宝燈を、9種類の どれが 来ても あがれる形で あがった",
+  "天和": "親の 最初の ぱいで、いきなり あがった。特別な あがり",
+  "地和": "子の 1回目で、いきなり あがった。特別な あがり",
+  "海底撈月": "最後の ぱいを 引いて あがった",
+  "河底撈魚": "最後に 捨てられた ぱいで あがった",
+  "嶺上開花": "カンの あとに 引いた ぱいで あがった",
+  "槍槓": "相手が カンに 足した ぱいで あがった",
+  "ドラ": "ボーナスの ぱい。役では ないけれど、1つで 1翻ぶん 点が 増える",
+  "裏ドラ": "リーチで あがったときだけ 数える ボーナス"
+};
+function yakuPlain(name){
+  if(!name) return "";
+  if(YAKU_PLAIN[name]) return YAKU_PLAIN[name];
+  if(name.indexOf("役牌") === 0) return "白・發・中や、場・自分の方角の ぱいを 3つ 集めた";
+  return "";
+}
+const REC_KEY = "mahjong-real-records-v1";
+let REC = {matches: [], wins: []};
+function loadRecords(){
+  try{
+    const s = localStorage.getItem(REC_KEY);
+    if(s){
+      const p = JSON.parse(s);
+      if(p){
+        if(Array.isArray(p.matches)) REC.matches = p.matches;
+        if(Array.isArray(p.wins)) REC.wins = p.wins;
+      }
+    }
+  }catch(e){}
+}
+function saveRecords(){
+  try{ localStorage.setItem(REC_KEY, JSON.stringify(REC)); }catch(e){}
+}
+loadRecords();
+function recMatch(standings){
+  try{
+    const rank = standings.order.indexOf(UI.mySeat) + 1;
+    if(rank < 1) return;
+    REC.matches.push({t: Date.now(), len: UI.settings.matchLen, rank: rank, score: standings.scores[UI.mySeat], mode: UI.mode === "solo" ? "solo" : "net", cpu: UI.settings.cpuLevel});
+    if(REC.matches.length > 200) REC.matches = REC.matches.slice(-200);
+    saveRecords();
+  }catch(e){}
+}
+function recWin(result){
+  try{
+    const ev = result.ev;
+    if(!ev || !Array.isArray(ev.yaku)) return;
+    REC.wins.push({t: Date.now(), yaku: ev.yaku.map(y => y.name), han: ev.han, fu: ev.fu, yakuman: ev.yakuman, pay: result.mainPay | 0});
+    if(REC.wins.length > 200) REC.wins = REC.wins.slice(-200);
+    saveRecords();
+  }catch(e){}
+}
+function recStats(){
+  const ms = REC.matches, n = ms.length;
+  if(!n) return {games: 0, top: 0, topRate: 0, avgRank: 0, avgScore: 0, last: 0};
+  const top = ms.filter(m => m.rank === 1).length;
+  const last = ms.filter(m => m.rank === 4).length;
+  const avgRank = Math.round(ms.reduce((a, m) => a + m.rank, 0) / n * 10) / 10;
+  const avgScore = Math.round(ms.reduce((a, m) => a + m.score, 0) / n);
+  return {games: n, top: top, topRate: Math.round(top / n * 100), avgRank: avgRank, avgScore: avgScore, last: last};
+}
+function yakuCounts(){
+  const c = {};
+  for(const w of REC.wins) for(const name of w.yaku){
+    if(name === "ドラ" || name === "裏ドラ") continue;
+    c[name] = (c[name] || 0) + 1;
+  }
+  return Object.entries(c).sort((a, b) => b[1] - a[1]);
+}
+function fmtDate(t){
+  const d = new Date(t);
+  return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+function openRecords(){
+  loadRecords();
+  const st = recStats();
+  let h = "";
+  if(st.games === 0 && REC.wins.length === 0){
+    h = '<div class="note">まだ記録がありません。対局が終わると、順位と点数がここに残ります。自分があがったときは、役の名前も残ります。</div>';
+  } else {
+    if(st.games > 0){
+      h += '<div class="chart-sec">まとめ</div><table class="yakulist">'
+        + "<tr><td>あそんだ回数</td><td>" + st.games + "回</td></tr>"
+        + "<tr><td>1位になった回数</td><td>" + st.top + "回（" + st.topRate + "%）</td></tr>"
+        + "<tr><td>平均の順位</td><td>" + st.avgRank + "位</td></tr>"
+        + "<tr><td>平均の点数</td><td>" + st.avgScore.toLocaleString() + "点</td></tr>"
+        + "<tr><td>4位（ラス）の回数</td><td>" + st.last + "回</td></tr></table>";
+    }
+    const yc = yakuCounts();
+    if(yc.length){
+      h += '<div class="chart-sec">あがった役の記録</div><table class="yakulist">';
+      for(const pair of yc){
+        const d = yakuPlain(pair[0]);
+        h += "<tr><td>" + pair[0] + (d ? "<br><span class=\"yakudesc\">" + d + "</span>" : "") + "</td><td>" + pair[1] + "回</td></tr>";
+      }
+      h += "</table>";
+    }
+    if(REC.wins.length){
+      h += '<div class="chart-sec">最近のあがり</div>';
+      for(const w of REC.wins.slice(-8).reverse()){
+        h += '<div class="rankrow"><span>' + fmtDate(w.t) + " " + w.yaku.join("・") + "</span><b>" + (w.yakuman > 0 ? "役満 " : w.han + "翻" + w.fu + "符 ") + w.pay.toLocaleString() + "点</b></div>";
+      }
+    }
+    if(REC.matches.length){
+      h += '<div class="chart-sec">最近の対局</div>';
+      for(const m of REC.matches.slice(-15).reverse()){
+        h += '<div class="rankrow"><span>' + fmtDate(m.t) + " " + (m.len === 0 ? "東風戦" : "東南戦") + (m.mode === "solo" ? "（一人で）" : "（みんなと）") + "</span><b>" + m.rank + "位 " + m.score.toLocaleString() + "点</b></div>";
+      }
+    }
+  }
+  $("records-body").innerHTML = h;
+  $("modal-records").classList.add("on");
+}
+
 function showFinal(standings){
   const beforeLv = supportLevel();
   PROG.matches++;
+  recMatch(standings);
   saveProgress();
   const afterLv = supportLevel();
   $("f-note").textContent = afterLv < beforeLv
@@ -2939,6 +3104,9 @@ $("btn-start").addEventListener("click", () => {
 });
 $("btn-lobby-back").addEventListener("click", () => location.reload());
 $("btn-chart").addEventListener("click", openChart);
+$("btn-records").addEventListener("click", openRecords);
+$("btn-records-close").addEventListener("click", () => $("modal-records").classList.remove("on"));
+$("btn-records-clear").addEventListener("click", () => { if(confirm("点数記録を全部消しますか？")){ REC = {matches: [], wins: []}; saveRecords(); openRecords(); } });
 $("btn-chart-close").addEventListener("click", () => $("modal-chart").classList.remove("on"));
 $("btn-quit").addEventListener("click", () => { if(confirm("対局をやめてタイトルへもどりますか？")) location.reload(); });
 $("btn-again").addEventListener("click", () => location.reload());
